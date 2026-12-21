@@ -3,9 +3,9 @@
 # Installs and configures UAMS Client
 #
 # @param uams_local_pkg_path
-#   Path to temporary UAMS directory
+#   Parent of private package-staging directories
 # @param install_pkg_url
-#   URL to UAMS Client installer
+#   HTTP(S) URL, local file URL or absolute path to UAMS Client installer and SHA-256 sidecars
 # @param dev_container_test
 #   Indicates if it is a container installation
 # @param uamsclient_work_dir
@@ -56,19 +56,21 @@ class uamsclient (
     include uamsclient::container
   }
 
-  file { $uams_local_pkg_path:
-    ensure => directory,
-    mode   => '0755',
-  }
-
-  file { "${uams_local_pkg_path}/uamsclient.${pkg_type}":
-    ensure => file,
-    source => "${install_pkg_url}/uamsclient.${pkg_type}",
-    mode   => '0644',
-  }
+  $install_command = [
+    '/usr/bin/env', 'ruby', '-e', epp('uamsclient/install_package.rb.epp'),
+    $uams_local_pkg_path, $pkg_type, $pkg_manager,
+  ]
+  $install_environment = [
+    "UAMS_INSTALL_SOURCE=${install_pkg_url}",
+    $uams_managed_locally ? {
+      true    => 'UAMS_MANAGED_LOCALLY=true',
+      default => 'UAMS_MANAGED_LOCALLY=false',
+    },
+  ]
 
   exec { 'set_swo_url':
     command   => "${uamsclient_ctl} set-swo-url -dynamic-config ${uamsclient_dynamic_config} -url ${swo_url}",
+    user      => 'swagent',
     logoutput => true,
     path      => ['/bin', '/sbin', '/usr/bin', '/usr/sbin'],
     unless    => "cat ${uamsclient_dynamic_config} | grep -q ${swo_url}",
@@ -82,6 +84,7 @@ class uamsclient (
 
   exec { 'set_metadata':
     command   => "${uamsclient_ctl} set-metadata -dynamic-config ${uamsclient_dynamic_config} -md ${combined_metadata}",
+    user      => 'swagent',
     logoutput => true,
     path      => ['/bin', '/sbin', '/usr/bin', '/usr/sbin'],
     unless    => "cat ${uamsclient_dynamic_config} | grep -q ${provisioner_tag}",
@@ -89,6 +92,7 @@ class uamsclient (
 
   exec { 'set_access_token':
     command     => "${uamsclient_ctl} set-access-token -dynamic-config ${uamsclient_dynamic_config} -token ${uams_access_token}",
+    user        => 'swagent',
     logoutput   => true,
     refreshonly => true,
     subscribe   => [
@@ -100,6 +104,7 @@ class uamsclient (
 
   exec { 'set_override_hostname':
     command   => "${uamsclient_ctl} set-override-hostname -dynamic-config ${uamsclient_dynamic_config} -hostname ${uams_override_hostname}",
+    user      => 'swagent',
     logoutput => true,
     path      => ['/bin', '/sbin', '/usr/bin', '/usr/sbin'],
     unless    => [
@@ -111,20 +116,12 @@ class uamsclient (
   case $pkg_manager {
     'apt': {
       exec { 'install_package_apt':
-        command     => "/usr/bin/apt-get install -y ${uams_local_pkg_path}/uamsclient.${pkg_type}",
-        path        => ['/usr/bin', '/bin'],
-        environment => [
-          $uams_managed_locally ? {
-            true    => 'UAMS_MANAGED_LOCALLY=true',
-            default => 'UAMS_MANAGED_LOCALLY=false',
-          },
-        ],
+        command     => $install_command,
+        path        => ['/opt/puppetlabs/puppet/bin', '/usr/local/bin', '/usr/bin', '/bin'],
+        environment => $install_environment,
         # lint:ignore:single_quote_string_with_variables
         unless      => 'dpkg-query -W -f=\'${Status}\' uamsclient | grep -q "install ok installed"',
         # lint:endignore
-        require     => [
-          File["${uams_local_pkg_path}/uamsclient.${pkg_type}"],
-        ],
         notify      => [
           Exec['set_swo_url'],
           Exec['set_metadata'],
@@ -136,18 +133,10 @@ class uamsclient (
 
     'yum': {
       exec { 'install_package_yum':
-        command     => "/usr/bin/yum install -y ${uams_local_pkg_path}/uamsclient.${pkg_type}",
-        path        => ['/usr/bin', '/bin'],
-        environment => [
-          $uams_managed_locally ? {
-            true    => 'UAMS_MANAGED_LOCALLY=true',
-            default => 'UAMS_MANAGED_LOCALLY=false',
-          },
-        ],
+        command     => $install_command,
+        path        => ['/opt/puppetlabs/puppet/bin', '/usr/local/bin', '/usr/bin', '/bin'],
+        environment => $install_environment,
         unless      => 'rpm -q uamsclient',
-        require     => [
-          File["${uams_local_pkg_path}/uamsclient.${pkg_type}"],
-        ],
         notify      => [
           Exec['set_swo_url'],
           Exec['set_metadata'],
@@ -159,18 +148,10 @@ class uamsclient (
 
     'dnf': {
       exec { 'install_package_dnf':
-        command     => "/usr/bin/dnf install -y ${uams_local_pkg_path}/uamsclient.${pkg_type}",
-        path        => ['/usr/bin', '/bin'],
-        environment => [
-          $uams_managed_locally ? {
-            true    => 'UAMS_MANAGED_LOCALLY=true',
-            default => 'UAMS_MANAGED_LOCALLY=false',
-          },
-        ],
+        command     => $install_command,
+        path        => ['/opt/puppetlabs/puppet/bin', '/usr/local/bin', '/usr/bin', '/bin'],
+        environment => $install_environment,
         unless      => 'rpm -q uamsclient',
-        require     => [
-          File["${uams_local_pkg_path}/uamsclient.${pkg_type}"],
-        ],
         notify      => [
           Exec['set_swo_url'],
           Exec['set_metadata'],
@@ -182,18 +163,10 @@ class uamsclient (
 
     'rpm': {
       exec { 'install_package_rpm':
-        command     => "/usr/bin/rpm -i ${uams_local_pkg_path}/uamsclient.${pkg_type}",
-        path        => ['/usr/bin', '/bin'],
-        environment => [
-          $uams_managed_locally ? {
-            true    => 'UAMS_MANAGED_LOCALLY=true',
-            default => 'UAMS_MANAGED_LOCALLY=false',
-          },
-        ],
-        unless      => 'rpm -q uamclient',
-        require     => [
-          File["${uams_local_pkg_path}/uamsclient.${pkg_type}"],
-        ],
+        command     => $install_command,
+        path        => ['/opt/puppetlabs/puppet/bin', '/usr/local/bin', '/usr/bin', '/bin'],
+        environment => $install_environment,
+        unless      => 'rpm -q uamsclient',
         notify      => [
           Exec['set_swo_url'],
           Exec['set_metadata'],

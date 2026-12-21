@@ -53,6 +53,8 @@ class { 'uamsclient':
  - `swo_url`: This is the URL endpoint for the UAMS service. The default URL is 'na-01.cloud.solarwinds.com', but you can replace it with the appropriate URL for your region or service.
  - `uams_metadata`: This is the metadata used for identifying the role and purpose of the host. To enable basic host monitoring, the `uams_metadata` variable should contain 'role:host-monitoring'.
  - `uams_override_hostname`: Optional variable to set a custom Agent name. By default, the Agent name is set to the hostname.
+ - `uams_local_pkg_path`: Parent directory for package staging (default: `/tmp/uams`). Existing path components must be root-owned directories, not symlinks; group/other-writable directories must have the sticky bit. The parent of this directory must already exist.
+ - `install_pkg_url`: HTTP(S) URL, local `file://` URL, or absolute path containing the installer and its `.sha256` sidecar. Custom mirrors must provide both files; `puppet://` sources are not supported.
 
 ### Managed Locally Agents
 The variable `uams_managed_locally` is used to configure the Agent as managed locally through the configuration file. 

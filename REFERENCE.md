@@ -45,7 +45,7 @@ The following parameters are available in the `uamsclient` class:
 
 Data type: `String[1]`
 
-Path to temporary UAMS directory
+Parent of private package-staging directories
 
 Default value: `$uamsclient::params::uams_local_pkg_path`
 
@@ -53,7 +53,7 @@ Default value: `$uamsclient::params::uams_local_pkg_path`
 
 Data type: `String[1]`
 
-URL to UAMS Client installer
+HTTP(S) URL, local file URL or absolute path to UAMS Client installer and SHA-256 sidecars
 
 Default value: `$uamsclient::params::install_pkg_url`
 
@@ -221,4 +221,3 @@ Data type: `Enum['absent', 'present']`
 Sets or deletes the specified environment variable
 
 Default value: `present`
-
