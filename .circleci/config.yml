@@ -48,6 +48,18 @@ jobs:
       - run:
           name: Run acceptance tests
           command: bundle exec rake litmus:acceptance:parallel
+  package-staging-tests:
+    machine:
+      image: ubuntu-2004:current
+    steps:
+      - checkout
+      - run:
+          name: Test package staging on Debian and Fedora
+          command: |
+            docker build -t uams-puppet-staging-deb -f spec/integration/Dockerfile.deb spec/integration
+            docker run --rm --network none -v "$PWD:/opt/testmodules/uamsclient:ro" uams-puppet-staging-deb
+            docker build -t uams-puppet-staging-rpm -f spec/integration/Dockerfile.rpm spec/integration
+            docker run --rm --network none -v "$PWD:/opt/testmodules/uamsclient:ro" uams-puppet-staging-rpm
   release-to-puppet-forge:
     docker:
       - image: cimg/ruby:3.3
@@ -90,10 +102,13 @@ workflows:
           filters: *filters-test-jobs
       - acceptance-tests:
           filters: *filters-test-jobs
+      - package-staging-tests:
+          filters: *filters-test-jobs
       - release-to-puppet-forge:
           requires:
             - syntax-and-style
             - acceptance-tests
+            - package-staging-tests
           context:
             - uams-puppet-forge
           filters:

@@ -1,0 +1,8 @@
+FROM ruby:3.3-bookworm
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 passwd openssl \
+    && gem install puppet -v 8.10.0 --no-document \
+    && puppet module install puppetlabs-stdlib --version 9.7.0 \
+    && useradd --uid 1002 attacker
+WORKDIR /opt/testmodules/uamsclient
+CMD ["python3", "spec/integration/test_package_staging.py"]

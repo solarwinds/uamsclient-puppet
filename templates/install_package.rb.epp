@@ -1,0 +1,165 @@
+require 'digest'
+require 'net/http'
+require 'openssl'
+require 'stringio'
+require 'tmpdir'
+require 'uri'
+
+base, package_type, manager = ARGV
+source = ENV.fetch('UAMS_INSTALL_SOURCE')
+
+def check_directory(path)
+  stat = File.lstat(path)
+  safe_mode = (stat.mode & 0o022).zero? || (stat.mode & 0o1000) != 0
+  raise "Unsafe staging path: #{path}" unless stat.directory? && stat.uid.zero? && safe_mode
+end
+
+def puppet_settings
+  return @puppet_settings if @puppet_settings
+  require 'puppet'
+  require 'puppet/http/proxy'
+  Puppet.initialize_settings
+  @puppet_settings = Puppet.settings.values(nil, :agent)
+  [:http_proxy_host, :http_proxy_port, :http_proxy_user, :http_proxy_password, :no_proxy].each do |key|
+    Puppet.settings[key] = @puppet_settings.interpolate(key)
+  end
+  @puppet_settings
+end
+
+def certificate_store
+  return @certificate_store if @certificate_store
+
+  settings = puppet_settings
+  store = OpenSSL::X509::Store.new
+  store.set_default_paths
+  puppet_ca = settings.interpolate(:localcacert)
+  store.add_file(puppet_ca) if puppet_ca && File.file?(puppet_ca) && !File.zero?(puppet_ca)
+  extra_ca = settings.interpolate(:ssl_trust_store)
+  store.add_file(extra_ca) if extra_ca && !extra_ca.empty?
+  @certificate_store = store
+end
+
+def download(uri, output, limit = nil, redirects = 0)
+  raise 'Too many package-source redirects' if redirects > 5
+
+  count = 0
+  write = lambda do |chunk|
+    count += chunk.bytesize
+    raise 'Checksum response is too large' if limit && count > limit
+
+    output.write(chunk)
+  end
+
+  case uri.scheme
+  when 'http', 'https'
+    raise 'Package source has no host' unless uri.host
+
+    puppet_settings
+    proxy = Puppet::HTTP::Proxy
+    proxy_args = if proxy.no_proxy?(uri)
+                   [nil, nil, nil, nil]
+                 else
+                   [proxy.http_proxy_host, proxy.http_proxy_port, proxy.http_proxy_user, proxy.http_proxy_password]
+                 end
+    options = { use_ssl: uri.scheme == 'https' }
+    if options[:use_ssl]
+      options[:verify_mode] = OpenSSL::SSL::VERIFY_PEER
+      options[:cert_store] = certificate_store
+    end
+    Net::HTTP.start(uri.hostname, uri.port, *proxy_args, **options) do |http|
+      request = Net::HTTP::Get.new(uri.request_uri)
+      if uri.user
+        request.basic_auth(URI::DEFAULT_PARSER.unescape(uri.user), URI::DEFAULT_PARSER.unescape(uri.password || ''))
+      end
+      http.request(request) do |response|
+        case response
+        when Net::HTTPSuccess
+          response.read_body { |chunk| write.call(chunk) }
+        when Net::HTTPRedirection
+          location = response['location']
+          raise 'Package-source redirect has no location' unless location
+
+          target = URI.join(uri, location)
+          unless %w[http https].include?(target.scheme) && (uri.scheme != 'https' || target.scheme == 'https')
+            raise 'Unsafe package-source redirect'
+          end
+          if [target.scheme, target.hostname, target.port] != [uri.scheme, uri.hostname, uri.port]
+            target.user = nil
+            target.password = nil
+          end
+          download(target, output, limit, redirects + 1)
+        else
+          raise "Package-source request failed: HTTP #{response.code}"
+        end
+      end
+    end
+  when 'file'
+    raise 'Non-local file source is not supported' unless uri.host.nil? || uri.host.empty?
+
+    File.open(URI::DEFAULT_PARSER.unescape(uri.path), 'rb') do |input|
+      while (chunk = input.read(16_384))
+        write.call(chunk)
+      end
+    end
+  else
+    raise 'Package source must use HTTPS, HTTP or a local file URL'
+  end
+end
+
+begin
+  raise 'Package installation requires root' unless Process.euid.zero?
+  base = base.sub(%r{/+\z}, '')
+  parts = base.split('/', -1)
+  unless parts.first == '' && parts.length > 1 && parts.drop(1).all? { |part| !part.empty? && !%w[. ..].include?(part) }
+    raise 'Unsafe staging path: use an absolute path without empty, dot or parent components'
+  end
+  raise 'Unsupported package type' unless %w[deb rpm].include?(package_type)
+  raise 'Unsupported package manager' unless %w[apt yum dnf rpm].include?(manager)
+
+  check_directory('/')
+  current = ''
+  parts.drop(1).each_with_index do |part, index|
+    current += "/#{part}"
+    begin
+      check_directory(current)
+    rescue Errno::ENOENT
+      raise "Unsafe staging path: missing parent #{current}" unless index == parts.length - 2
+
+      Dir.mkdir(current, 0o700)
+      check_directory(current)
+    end
+  end
+
+  begin
+    if source.start_with?('/')
+      source = "file://#{URI::DEFAULT_PARSER.escape(source, %r{[^a-zA-Z0-9\-._~/]})}"
+    end
+    package_url = URI.parse("#{source.sub(%r{/+\z}, '')}/uamsclient.#{package_type}")
+  rescue URI::InvalidURIError
+    raise 'Invalid package-source URL'
+  end
+  checksum_url = URI.parse("#{package_url}.sha256")
+  Dir.mktmpdir('package-', base) do |stage|
+    checksum = StringIO.new
+    download(checksum_url, checksum, 256)
+    expected = checksum.string.strip
+    raise 'Invalid SHA-256 checksum' unless expected.match?(/\A[0-9a-fA-F]{64}\z/)
+
+    package = File.join(stage, "uamsclient.#{package_type}")
+    File.open(package, File::WRONLY | File::CREAT | File::EXCL, 0o600) do |file|
+      download(package_url, file)
+    end
+    raise 'Package SHA-256 checksum mismatch' unless Digest::SHA256.file(package).hexdigest.casecmp?(expected)
+
+    command = case manager
+              when 'apt' then ['/usr/bin/apt-get', 'install', '-y', package]
+              when 'yum' then ['/usr/bin/yum', 'install', '-y', package]
+              when 'dnf' then ['/usr/bin/dnf', 'install', '-y', package]
+              when 'rpm' then ['/usr/bin/rpm', '-i', package]
+              end
+    raise "Package installation failed using #{manager}" unless system(*command)
+  end
+rescue StandardError => e
+  warn "UAMS package installation failed: #{e.message}"
+  exit 1
+end

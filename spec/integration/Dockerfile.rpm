@@ -1,0 +1,7 @@
+FROM fedora:36
+RUN dnf install -y python3 ruby ruby-devel rubygems gcc make libffi-devel rpm-build shadow-utils openssl sudo \
+    && gem install puppet -v 8.10.0 --no-document \
+    && puppet module install puppetlabs-stdlib --version 9.7.0 \
+    && useradd --uid 1002 attacker
+WORKDIR /opt/testmodules/uamsclient
+CMD ["python3", "spec/integration/test_package_staging.py"]
