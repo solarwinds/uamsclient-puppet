@@ -1,4 +1,4 @@
-# @summary Class for install and manage uamsclient
+# @summary Class for installing and managing uamsclient
 #
 # Installs and configures UAMS Client
 #

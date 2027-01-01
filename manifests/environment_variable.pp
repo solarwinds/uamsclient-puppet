@@ -1,4 +1,4 @@
-# @summary Defines a environment variables
+# @summary Defines an environment variable
 #
 # @param variable_name
 #   Name of environment variable
