@@ -6,16 +6,16 @@
 
 ### Classes
 
-* [`uamsclient`](#uamsclient): Class for install and manage uamsclient
+* [`uamsclient`](#uamsclient): Class for installing and managing uamsclient
 * [`uamsclient::container`](#uamsclient--container): Class for preparing container environment for tests
 * [`uamsclient::params`](#uamsclient--params): Class containing default settings according to operating system
 * [`uamsclient::set_package_manager`](#uamsclient--set_package_manager): Class for determining the package manager and package type for the OS.
 * [`uamsclient::uninstall`](#uamsclient--uninstall): Class for UAMS Client uninstallation
-* [`uamsclient::validate_inputs`](#uamsclient--validate_inputs): Class for validation user inputs
+* [`uamsclient::validate_inputs`](#uamsclient--validate_inputs): Class for validating user inputs
 
 ### Defined types
 
-* [`uamsclient::environment_variable`](#uamsclient--environment_variable): Defines a environment variables
+* [`uamsclient::environment_variable`](#uamsclient--environment_variable): Defines an environment variable
 
 ## Classes
 
@@ -186,13 +186,13 @@ Default value: `$uamsclient::params::dev_container_test`
 
 ### <a name="uamsclient--validate_inputs"></a>`uamsclient::validate_inputs`
 
-Class for validation user inputs
+Class for validating user inputs
 
 ## Defined types
 
 ### <a name="uamsclient--environment_variable"></a>`uamsclient::environment_variable`
 
-Defines a environment variables
+Defines an environment variable
 
 #### Parameters
 

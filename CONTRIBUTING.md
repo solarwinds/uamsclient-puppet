@@ -78,7 +78,7 @@ Litmus acceptance tests with following commands:
     bundle exec rake litmus:acceptance:parallel
     ```
 
-The above commands will create a container using docker and ubuntu version 18.04, install puppet and the uamsclient module and will start executing the acceptance tests. To run against an another host, follow the steps [here](https://github.com/puppetlabs/puppet_litmus/wiki/Litmus-core-commands). 
+The above commands will create a container using docker and ubuntu version 18.04, install puppet and the uamsclient module and will start executing the acceptance tests. To run against another host, follow the steps [here](https://github.com/puppetlabs/puppet_litmus/wiki/Litmus-core-commands). 
 
 To run against a set of environments, modify the `provision.yaml` and create your own list of environments. For example, the below command will create a set of environments as defined under the label `release_checks`:
 

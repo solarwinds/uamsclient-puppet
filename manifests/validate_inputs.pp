@@ -1,4 +1,4 @@
-# @summary Class for validation user inputs
+# @summary Class for validating user inputs
 class uamsclient::validate_inputs {
   $uams_access_token  = $uamsclient::uams_access_token
   $swo_url            = $uamsclient::swo_url
